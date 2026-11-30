@@ -1,12 +1,18 @@
-import os, time, httpx, json, logging, sqlite3
+import os, time, httpx, json, logging, sqlite3, hashlib, hmac
 from dotenv import load_dotenv
+from fastapi import FastAPI, Header, Request, HTTPException, BackgroundTasks
+
+
+app = FastAPI()
 
 load_dotenv()
-github_token = os.environ["GITHUB_TOKEN"]
 tg_token = os.environ["TELEGRAM_TOKEN"]
 chat_id = os.environ["TELEGRAM_CHAT_ID"]
+github_token = os.environ["GITHUB_TOKEN"]
 git_user = os.environ["GITHUB_USERNAME"]
+SECRET = os.environ["WEBHOOK_SECRET"]
 INTERVAL = int(os.environ["INTERVAL"])
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -71,6 +77,49 @@ def save_state(user, repos, etag):
 
 
 
+
+def send_telegram(text):
+    r = httpx.post(
+        f"https://api.telegram.org/bot{tg_token}/sendMessage",
+        json={"chat_id": chat_id, "text": f"{git_user}: {str(text)}"},
+        timeout=30,
+    )
+    r.raise_for_status()
+    log.info("Notified")
+
+def valid_signature(secret: str, body: bytes, header: str | None) -> bool:
+    if not header:
+        return False
+    expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, header)
+
+
+@app.post("/webhook")
+async def webhook(
+    request: Request,
+    x_hub_signature_256: str | None = Header(None),
+    x_github_event: str | None = Header(None)
+):
+    body = await request.body()
+    if not valid_signature(SECRET, body, x_hub_signature_256):
+        raise HTTPException(status_code=401)
+
+    if x_github_event == "star":
+        data = json.loads(body)
+        name = data["repository"]["name"]
+        stars = data["repository"]["stargazers_count"]    
+        sender = data["sender"]["login"]    
+        action = data["action"]
+        if action == "created":
+            text = f"{sender} changed {name}: {stars - 1} --> {stars}"
+        else:  
+            text = f"{sender} changed {name}: {stars + 1} --> {stars}"
+        background.add_task(send_telegram, text)
+        save_state(git_user, data, json(loads(headers))["etag"])        
+    return {"ok": True}
+
+
+"""
 def get_stars(user, etag=None):
     req_headers = dict(headers)
     if etag:
@@ -89,28 +138,9 @@ def get_stars(user, etag=None):
     stars = {repo["name"]: repo["stargazers_count"] for repo in r.json()}    
     body = r.json()
     return stars, r.headers.get("etag"), body
+"""
 
-def send_telegram(text):
-    r = httpx.post(
-        f"https://api.telegram.org/bot{tg_token}/sendMessage",
-        json={"chat_id": chat_id, "text": f"{git_user}: {str(text)}"},
-        timeout=30,
-    )
-    r.raise_for_status()
-    log.info("Notified")
-
-
-def find_changes(old, new):
-    changes = []
-    for name, stars in new.items():
-        if name not in old:
-            changes.append(f"New repository {name}: {stars} stars")
-        elif stars != old[name]:
-            changes.append(f"{name}: {old[name]} --> {stars}")    
-    return changes
-
-
-
+"""
 log.info("Script started, press Ctrl+C to stop")
 old, etag, body = get_stars(git_user)
 try:
@@ -143,3 +173,4 @@ try:
         
 except KeyboardInterrupt:
     log.info("Script stopped")
+"""
