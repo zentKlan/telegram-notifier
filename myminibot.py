@@ -1,4 +1,4 @@
-import os, time, httpx, json, logging, sqlite3, hashlib, hmac
+import os, httpx, json, logging, sqlite3, hashlib, hmac
 from dotenv import load_dotenv
 from fastapi import FastAPI, Header, Request, HTTPException, BackgroundTasks
 
@@ -11,7 +11,6 @@ chat_id = os.environ["TELEGRAM_CHAT_ID"]
 github_token = os.environ["GITHUB_TOKEN"]
 git_user = os.environ["GITHUB_USERNAME"]
 SECRET = os.environ["WEBHOOK_SECRET"]
-INTERVAL = int(os.environ["INTERVAL"])
 
 
 logging.basicConfig(
@@ -24,7 +23,6 @@ logging.basicConfig(
     ]
 )
 log = logging.getLogger("stars")
-loh = logging.getLogger("httpx").setLevel(logging.WARNING)
 
 db = sqlite3.connect("state.db")
 db.execute("""    
