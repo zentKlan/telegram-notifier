@@ -58,30 +58,26 @@ headers = {
     "Accept": "application/vnd.github+json",    
 }
 
-def save_state(user, repos, etag):
+def save_state(repo):
     with db:
-        for r in repos:
-            old = db.execute("SELECT stars FROM repos WHERE name = ?", (r["name"],)).fetchone()
-            if old is None or old[0] != r["stargazers_count"]:
-                db.execute("INSERT INTO star_history(name, stars) VALUES (?, ?)",
-                            (r["name"], r["stargazers_count"]))
-            db.execute("""INSERT INTO repos(owner, name, stars, forks, language, url) VALUES(?, ?, ?, ?, ?, ?)
-                        ON CONFLICT (name) DO UPDATE SET 
-                        owner = excluded.owner, name = excluded.name, stars = excluded.stars,
-                        forks=excluded.forks, language=excluded.language, url=excluded.url""",
-                        (user, r["name"], r["stargazers_count"], r["forks_count"], r["language"], r["html_url"]))
-        db.execute("INSERT INTO meta(key, value) VALUES(?, ?) "
-                   "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                   (f"etag:{user}", etag))
+        old = db.execute("SELECT stars FROM repos WHERE name = ?", (repo["name"],)).fetchone()
+        if old is None or old[0] != repo["stargazers_count"]:
+            db.execute("INSERT INTO star_history(name, stars) VALUES (?, ?)",
+                        (repo["name"], repo["stargazers_count"]))
+        db.execute("""INSERT INTO repos(owner, name, stars, forks, language, url) VALUES(?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (name) DO UPDATE SET 
+                    owner = excluded.owner, name = excluded.name, stars = excluded.stars,
+                    forks=excluded.forks, language=excluded.language, url=excluded.url""",
+                    (git_user, repo["name"], repo["stargazers_count"], repo["forks_count"], repo["language"], repo["html_url"]))        
         log.info("Data has been updated")
-
+    return int(old)
 
 
 
 def send_telegram(text):
     r = httpx.post(
         f"https://api.telegram.org/bot{tg_token}/sendMessage",
-        json={"chat_id": chat_id, "text": f"{git_user}: {str(text)}"},
+        json={"chat_id": chat_id, "text": text},
         timeout=30,
     )
     r.raise_for_status()
@@ -97,6 +93,7 @@ def valid_signature(secret: str, body: bytes, header: str | None) -> bool:
 @app.post("/webhook")
 async def webhook(
     request: Request,
+    background: BackgroundTasks,
     x_hub_signature_256: str | None = Header(None),
     x_github_event: str | None = Header(None)
 ):
@@ -110,12 +107,11 @@ async def webhook(
         stars = data["repository"]["stargazers_count"]    
         sender = data["sender"]["login"]    
         action = data["action"]
-        if action == "created":
-            text = f"{sender} changed {name}: {stars - 1} --> {stars}"
-        else:  
-            text = f"{sender} changed {name}: {stars + 1} --> {stars}"
-        background.add_task(send_telegram, text)
-        save_state(git_user, data, json(loads(headers))["etag"])        
+        repo = data["repository"]
+        old = save_state(repo)
+        if old is None:                      
+           old = stars - 1 if data["action"] == "created" else stars + 1
+        background.add_task(send_telegram, f"{sender} changed {name}: {old} --> {stars}")    
     return {"ok": True}
 
 
