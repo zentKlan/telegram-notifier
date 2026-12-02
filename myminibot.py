@@ -8,7 +8,6 @@ app = FastAPI()
 load_dotenv()
 tg_token = os.environ["TELEGRAM_TOKEN"]
 chat_id = os.environ["TELEGRAM_CHAT_ID"]
-github_token = os.environ["GITHUB_TOKEN"]
 git_user = os.environ["GITHUB_USERNAME"]
 SECRET = os.environ["WEBHOOK_SECRET"]
 
@@ -18,13 +17,12 @@ logging.basicConfig(
     format="%(asctime)s %(name)s %(levelname)s %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
     handlers=[
-        logging.StreamHandler(),
-        logging.FileHandler("stars.log", encoding="utf-8")
+        logging.StreamHandler()        
     ]
 )
 log = logging.getLogger("stars")
 
-db = sqlite3.connect("state.db")
+db = sqlite3.connect(os.getenv("DB_PATH", "state.db"))
 db.execute("""    
     CREATE TABLE IF NOT EXISTS repos (
     owner    NVARCHAR,
@@ -49,7 +47,7 @@ db.execute("""
     value NVARCHAR NOT NULL
     )      """)
 
-
+db.execute("CREATE TABLE IF NOT EXISTS deliveries (id TEXT PRIMARY KEY)")
 
 headers = {
     "Authorization": f"Bearer {github_token}",
@@ -58,7 +56,8 @@ headers = {
 
 def save_state(repo):
     with db:
-        old = db.execute("SELECT stars FROM repos WHERE name = ?", (repo["name"],)).fetchone()
+        row = db.execute("SELECT stars FROM repos WHERE name = ?", (repo["name"],)).fetchone()
+        old = row[0] if row else None        
         if old is None or old[0] != repo["stargazers_count"]:
             db.execute("INSERT INTO star_history(name, stars) VALUES (?, ?)",
                         (repo["name"], repo["stargazers_count"]))
@@ -68,18 +67,22 @@ def save_state(repo):
                     forks=excluded.forks, language=excluded.language, url=excluded.url""",
                     (git_user, repo["name"], repo["stargazers_count"], repo["forks_count"], repo["language"], repo["html_url"]))        
         log.info("Data has been updated")
-    return int(old)
+    return old
 
 
 
 def send_telegram(text):
-    r = httpx.post(
-        f"https://api.telegram.org/bot{tg_token}/sendMessage",
-        json={"chat_id": chat_id, "text": text},
-        timeout=30,
-    )
-    r.raise_for_status()
-    log.info("Notified")
+    try:
+        r = httpx.post(
+            f"https://api.telegram.org/bot{tg_token}/sendMessage",
+            json={"chat_id": chat_id, "text": text},
+            timeout=30,
+        )
+        r.raise_for_status()
+        log.info("Notified")
+    except httpx.HTTPError as e:
+        log.error("telegram failed: %s", type(e).__name__)
+
 
 def valid_signature(secret: str, body: bytes, header: str | None) -> bool:
     if not header:
@@ -93,11 +96,18 @@ async def webhook(
     request: Request,
     background: BackgroundTasks,
     x_hub_signature_256: str | None = Header(None),
-    x_github_event: str | None = Header(None)
+    x_github_event: str | None = Header(None),
+    x_github_delivery: str | None = Header(None)
 ):
     body = await request.body()
     if not valid_signature(SECRET, body, x_hub_signature_256):
         raise HTTPException(status_code=401)
+    
+    try:
+        with db:
+            db.execute("INSERT INTO deliveries(id) VALUES (?)", (x_github_delivery,))
+    except sqlite3.IntegrityError:
+        return {"ok": True, "duplicate": True} 
 
     if x_github_event == "star":
         data = json.loads(body)
@@ -113,58 +123,6 @@ async def webhook(
     return {"ok": True}
 
 
-"""
-def get_stars(user, etag=None):
-    req_headers = dict(headers)
-    if etag:
-        req_headers["If-None-Match"] = etag
-    r = httpx.get(
-        f"https://api.github.com/users/{user}/repos",
-        headers=req_headers,
-        params={"per_page": 100},
-        timeout=10,
-    )
-
-    if r.status_code == 304:    
-        return None, etag, None
-        
-    r.raise_for_status() 
-    stars = {repo["name"]: repo["stargazers_count"] for repo in r.json()}    
-    body = r.json()
-    return stars, r.headers.get("etag"), body
-"""
-
-"""
-log.info("Script started, press Ctrl+C to stop")
-old, etag, body = get_stars(git_user)
-try:
-    while True:
-        try:
-            time.sleep(INTERVAL)
-            new, etag, body = get_stars(git_user, etag)
-            if new is None:
-                log.info(old)
-                log.info("304")
-                continue                
-                    
-        except httpx.HTTPStatusError as e:
-            r = e.response
-            if r.status_code in (403, 429) and r.headers.get("x-ratelimit-remaining") == "0":
-                wait = max(0, int(r.headers["x-ratelimit-reset"]) - time.time())
-                loh.warning("limit, waiting %s s", int(wait))
-                time.sleep(wait)
-            else:
-                loh.warning("server error: %s", r.status_code)
-            continue
-        except httpx.HTTPError as e:
-            loh.warning("network or timeout: %s", type(e).__name__)
-            continue
-        
-        for text in find_changes(old, new):
-            send_telegram(text)
-        save_state(git_user, body, etag)
-        old = new
-        
-except KeyboardInterrupt:
-    log.info("Script stopped")
-"""
+@app.get("/health")
+def health():
+    return {"status": "ok"}
