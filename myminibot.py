@@ -2,10 +2,9 @@ import os, httpx, json, logging, sqlite3, hashlib, hmac
 from dotenv import load_dotenv
 from fastapi import FastAPI, Header, Request, HTTPException, BackgroundTasks
 
+load_dotenv()
 
 app = FastAPI()
-
-load_dotenv()
 tg_token = os.environ["TELEGRAM_TOKEN"]
 chat_id = os.environ["TELEGRAM_CHAT_ID"]
 git_user = os.environ["GITHUB_USERNAME"]
@@ -41,24 +40,15 @@ db.execute("""
     checked_at NVARCHAR NOT NULL DEFAULT CURRENT_TIMESTAMP
     )      """)
 
-db.execute("""
-    CREATE TABLE IF NOT EXISTS meta (
-    key   NVARCHAR PRIMARY KEY,
-    value NVARCHAR NOT NULL
-    )      """)
 
 db.execute("CREATE TABLE IF NOT EXISTS deliveries (id TEXT PRIMARY KEY)")
 
-headers = {
-    "Authorization": f"Bearer {github_token}",
-    "Accept": "application/vnd.github+json",    
-}
 
 def save_state(repo):
     with db:
         row = db.execute("SELECT stars FROM repos WHERE name = ?", (repo["name"],)).fetchone()
         old = row[0] if row else None        
-        if old is None or old[0] != repo["stargazers_count"]:
+        if old != repo["stargazers_count"]:
             db.execute("INSERT INTO star_history(name, stars) VALUES (?, ?)",
                         (repo["name"], repo["stargazers_count"]))
         db.execute("""INSERT INTO repos(owner, name, stars, forks, language, url) VALUES(?, ?, ?, ?, ?, ?)
@@ -66,7 +56,7 @@ def save_state(repo):
                     owner = excluded.owner, name = excluded.name, stars = excluded.stars,
                     forks=excluded.forks, language=excluded.language, url=excluded.url""",
                     (git_user, repo["name"], repo["stargazers_count"], repo["forks_count"], repo["language"], repo["html_url"]))        
-        log.info("Data has been updated")
+    log.info("Data has been updated")
     return old
 
 
@@ -87,7 +77,7 @@ def send_telegram(text):
 def valid_signature(secret: str, body: bytes, header: str | None) -> bool:
     if not header:
         return False
-    expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()    
     return hmac.compare_digest(expected, header)
 
 
@@ -101,6 +91,7 @@ async def webhook(
 ):
     body = await request.body()
     if not valid_signature(SECRET, body, x_hub_signature_256):
+        log.warning("Bad signature")
         raise HTTPException(status_code=401)
     
     try:

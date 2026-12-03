@@ -1,4 +1,5 @@
-n.py
+.n.py
+.state.db    
 .env
 .venv/
 __pycache__/

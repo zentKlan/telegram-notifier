@@ -1,17 +1,26 @@
-from fastapi import FastAPI
-print("1. файл читается")
+import os, sys, httpx
+from dotenv import load_dotenv
 
-app = FastAPI()
+load_dotenv()
+token = input("Enter your telegram token: ")
+if not token:
+    sys.exit("Enter TELEGRAM_TOKEN in .env first")
 
-class dt:
-    tt: str
-    ttt: str
+try:
+    r = httpx.get(f"https://api.telegram.org/bot{token}/getUpdates", timeout=10)
+    r.raise_for_status()
+except httpx.HTTPError as e:    
+    sys.exit(f"Request failed ({type(e).__name__}). Check the token and internet connection.")
 
-@app.post("/s")
-def ping():
-    print("3. вызвана ping")
-    t = dt(tt="tt", ttt="ttt")
-    s = t.model_dump
-    return {"ok": True}, t, s
-    
-print("2. файл дочитан")
+chats = {}
+for upd in r.json()["result"]:
+    msg = upd.get("message") or upd.get("channel_post")
+    if msg:
+        c = msg["chat"]
+        chats[c["id"]] = c.get("title") or c.get("first_name") or c.get("username")
+
+if not chats:
+    sys.exit("No messages. Type to the bot /start in Telegram, then launch the script again.")
+
+for cid, name in chats.items(): 
+    print(f"TELEGRAM_CHAT_ID={cid}    # {name}")
