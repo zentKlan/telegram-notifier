@@ -21,7 +21,7 @@ logging.basicConfig(
 )
 log = logging.getLogger("stars")
 
-db = sqlite3.connect(os.getenv("DB_PATH", "state.db"))
+db = sqlite3.connect("state.db")
 db.execute("""    
     CREATE TABLE IF NOT EXISTS repos (
     owner    NVARCHAR,
