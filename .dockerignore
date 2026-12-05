@@ -1,0 +1,9 @@
+n.py
+.env
+.venv/
+*.db
+*.log
+__pycache__/
+.git/
+data/
+*.bin
