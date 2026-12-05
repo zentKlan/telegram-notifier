@@ -8,3 +8,6 @@ __pycache__/
 *.log
 *.db
 *.bin
+.*.kate-swp
+.*.kate-swp
+*.kate-swp
