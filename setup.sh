@@ -3,18 +3,17 @@ cd "$(dirname "$0")" || exit 1
 
 command -v cloudflared >/dev/null 2>&1 || { echo "cloudflared is not installed"; exit 1; }
 
-# 1. зависимости
+
 if [ ! -d .venv ]; then
     python3 -m venv .venv || exit 1
     .venv/bin/pip install -r requirements.txt || { rm -rf .venv; exit 1; }
 fi
 
-# 2. токен, chat id, секрет (только если .env ещё нет)
+
 if [ ! -f .env ]; then
     .venv/bin/python setup.py || exit 1
 fi
 
-# 3. сервер и туннель в фоне
 trap 'kill $SERVER_PID $TUNNEL_PID 2>/dev/null' EXIT
 trap 'exit' INT TERM
 

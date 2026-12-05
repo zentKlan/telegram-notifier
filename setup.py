@@ -1,6 +1,6 @@
 import os, sys, secrets, getpass, httpx
 
-token = getpass.getpass("Telegram token: ").strip()   # ввод не отображается
+token = getpass.getpass("Telegram token: ").strip()
 if not token:
     sys.exit("Token is empty.")
 user = input("GitHub username: ").strip()
@@ -22,7 +22,7 @@ for upd in r.json()["result"]:
 if not chats:
     sys.exit("No messages. Send /start to the bot, then run the script again.")
 
-chat_id = next(iter(chats))          # первый найденный чат
+chat_id = next(iter(chats))
 secret = secrets.token_hex(32)
 
 with open(".env", "w") as f:
@@ -30,7 +30,7 @@ with open(".env", "w") as f:
     f.write(f"TELEGRAM_CHAT_ID={chat_id}\n")
     f.write(f"GITHUB_USERNAME={user}\n")
     f.write(f"WEBHOOK_SECRET={secret}\n")
-os.chmod(".env", 0o600)              # читать может только владелец
+os.chmod(".env", 0o600)
 
 print(f".env created (chat: {chats[chat_id]}).")
 print(f"Webhook secret for GitHub: {secret}")
