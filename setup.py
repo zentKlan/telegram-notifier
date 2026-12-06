@@ -25,12 +25,13 @@ if not chats:
 chat_id = next(iter(chats))
 secret = secrets.token_hex(32)
 
-with open(".env", "w") as f:
+path = os.getenv("ENV_FILE", ".env")
+with open(path, "w") as f:
     f.write(f"TELEGRAM_TOKEN={token}\n")
     f.write(f"TELEGRAM_CHAT_ID={chat_id}\n")
     f.write(f"GITHUB_USERNAME={user}\n")
     f.write(f"WEBHOOK_SECRET={secret}\n")
-os.chmod(".env", 0o600)
+os.chmod("ENV_FILE", 0o600)
 
 print(f".env created (chat: {chats[chat_id]}).")
 print(f"Webhook secret for GitHub: {secret}")

@@ -1,9 +1,10 @@
-n.py
 .env
 .venv/
+.bin/
+.git/
 *.db
 *.log
+*.swp
 __pycache__/
-.git/
 data/
-*.bin
+n.py
