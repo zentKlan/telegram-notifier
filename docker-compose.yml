@@ -1,0 +1,10 @@
+services:
+  bot:
+    image: zentarklan/github-stars-telegram-notifier:latest
+    init: true
+    volumes:
+      - star-data:/data
+    restart: unless-stopped
+
+volumes:
+  star-data:
