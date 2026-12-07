@@ -26,7 +26,7 @@ fi
 [ "$1" = "--prepare" ] && exit 0
 
 
-ENV_FILE="${ENV_FILE:-.env}"
+ENV_FILE="${ENV_FILE:-./.env}"
 export ENV_FILE
 
 
