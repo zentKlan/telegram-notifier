@@ -31,7 +31,7 @@ with open(path, "w") as f:
     f.write(f"TELEGRAM_CHAT_ID={chat_id}\n")
     f.write(f"GITHUB_USERNAME={user}\n")
     f.write(f"WEBHOOK_SECRET={secret}\n")
-os.chmod("ENV_FILE", 0o600)
+os.chmod(path, 0o600)
 
-print(f".env created (chat: {chats[chat_id]}).")
+print(f".env created (chat: {chats[chat_id]}, id: {chat_id}).")
 print(f"Webhook secret for GitHub: {secret}")

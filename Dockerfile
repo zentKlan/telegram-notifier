@@ -11,4 +11,7 @@ USER app
 
 RUN chmod +x setup.sh && ./setup.sh --prepare
 
+ENV ENV_FILE=/data/.env \
+    DB_PATH=/data/state.db
+
 CMD ["./setup.sh"]
